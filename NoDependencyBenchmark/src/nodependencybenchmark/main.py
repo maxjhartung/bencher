@@ -5,7 +5,6 @@ import subprocess
 import sys
 import tempfile
 from argparse import ArgumentParser
-from collections.abc import Iterable
 from platform import machine
 
 from bencherscaffold.protoclasses.bencher_pb2 import BenchmarkRequest, EvaluationResult, ObjectiveValue, Constraint, ConstraintType
@@ -36,22 +35,6 @@ BENCHMARKS = {
 }
 
 SUPPORTED_BENCHMARKS = list(BENCHMARKS)
-
-
-def _evaluation_result(f: float, constraints: Iterable[float] = ()) -> EvaluationResult:
-    """Wrap an objective value and inequality constraint values into an EvaluationResult.
-
-    Constraints are feasible iff value <= 0 and are named g0, g1, ... by position,
-    as on every other constrained benchmark in bencher. Unconstrained benchmarks
-    pass none, which leaves the field empty.
-    """
-    return EvaluationResult(
-        objectives=[ObjectiveValue(name="f0", value=float(f))],
-        constraints=[
-            Constraint(name=f"g{i}", type=ConstraintType.INEQUALITY, value=float(g))
-            for i, g in enumerate(constraints)
-        ],
-    )
 
 
 # Source: https://github.com/aryandeshwal/BODi/blob/main/bodi/pestcontrol.py
@@ -129,7 +112,9 @@ def _pest_control_score(
         above_threshold += np.mean(curr_pest_frac > U)
         curr_pest_frac = next_pest_frac
 
-    return _evaluation_result(payed_price_sum + above_threshold)
+    return EvaluationResult(
+        objectives=[ObjectiveValue(name="f0", value=float(payed_price_sum + above_threshold))],
+    )
 
 
 def _ackley_function(x: np.ndarray) -> EvaluationResult:
@@ -139,19 +124,27 @@ def _ackley_function(x: np.ndarray) -> EvaluationResult:
     n= x.size
     term1= -a*np.exp(-b*np.sqrt(1/n *np.sum(x**2)))
     term2= -np.exp(1/n * np.sum(np.cos(c*x)))
-    return _evaluation_result(term1 + term2 + a + np.exp(1))
+    return EvaluationResult(
+        objectives=[ObjectiveValue(name="f0", value=float(term1 + term2 + a + np.exp(1)))],
+    )
 
 def _gramacy(x: np.ndarray) -> EvaluationResult:
     """Toy problem of Gramacy et al. (2016), https://doi.org/10.48550/arXiv.1403.4890
 
     min x1 + x2 over [0, 1]^2 subject to g0(x) <= 0 and g1(x) <= 0.
     """
-    f = np.sum(x)
+    f = float(np.sum(x))
 
     g0 = 3/2 - x[0] - 2*x[1] - 1/2*np.sin(2*np.pi*(x[0]**2 - 2*x[1]))
     g1 = x[0]**2 + x[1]**2 - 3/2
 
-    return _evaluation_result(f, [g0, g1])
+    return EvaluationResult(
+        objectives=[ObjectiveValue(name="f0", value=f)],
+        constraints=[
+            Constraint(name="g0", type=ConstraintType.INEQUALITY, value=float(g0)),
+            Constraint(name="g1", type=ConstraintType.INEQUALITY, value=float(g1)),
+        ],
+    )
 
 
 def _pressure_vessel(x: np.ndarray) -> EvaluationResult:
@@ -159,13 +152,20 @@ def _pressure_vessel(x: np.ndarray) -> EvaluationResult:
     f =float(0.6224 * x[0] * x[2] * x[3] + 1.7781 * x[1] * x[2]**2 + 3.1661 * x[0]**2 * x[3] + 19.84 * x[0]**2 * x[2])
 
     # Constraints
-    g1 = 0.0193 * x[2] - x[0]
-    g2 = 0.00954 * x[2] - x[1]
-    g3 = 1296000 - np.pi * x[2]**2 * x[3] - (4/3) * np.pi * x[2]**3
-    g4 = x[3] - 240
+    g0 = 0.0193 * x[2] - x[0]
+    g1 = 0.00954 * x[2] - x[1]
+    g2 = 1296000 - np.pi * x[2]**2 * x[3] - (4/3) * np.pi * x[2]**3
+    g3 = x[3] - 240
 
-    # Reported as g0..g3.
-    return _evaluation_result(f, [g1, g2, g3, g4])
+    return EvaluationResult(
+        objectives=[ObjectiveValue(name="f0", value=f)],
+        constraints=[
+            Constraint(name="g0", type=ConstraintType.INEQUALITY, value=float(g0)),
+            Constraint(name="g1", type=ConstraintType.INEQUALITY, value=float(g1)),
+            Constraint(name="g2", type=ConstraintType.INEQUALITY, value=float(g2)),
+            Constraint(name="g3", type=ConstraintType.INEQUALITY, value=float(g3)),
+        ],
+    )
 
 
 
@@ -197,27 +197,44 @@ def _welded_beam(x: np.ndarray) -> EvaluationResult:
     
 
 
-    g1= tau - tau_max
-    g2= sigma-sigma_max
-    g3=x[0]-x[3]
-    g4=0.10471*x[0]**2 +0.04811*x[2]*x[3]*(14.0+x[1])-5.0
-    g5=0.125-x[0]
-    g6=delta-delta_max
-    g7=P-P_c
+    g0= tau - tau_max
+    g1= sigma-sigma_max
+    g2=x[0]-x[3]
+    g3=0.10471*x[0]**2 +0.04811*x[2]*x[3]*(14.0+x[1])-5.0
+    g4=0.125-x[0]
+    g5=delta-delta_max
+    g6=P-P_c
 
-    # Reported as g0..g6.
-    return _evaluation_result(f, [g1, g2, g3, g4, g5, g6, g7])
+    return EvaluationResult(
+        objectives=[ObjectiveValue(name="f0", value=f)],
+        constraints=[
+            Constraint(name="g0", type=ConstraintType.INEQUALITY, value=float(g0)),
+            Constraint(name="g1", type=ConstraintType.INEQUALITY, value=float(g1)),
+            Constraint(name="g2", type=ConstraintType.INEQUALITY, value=float(g2)),
+            Constraint(name="g3", type=ConstraintType.INEQUALITY, value=float(g3)),
+            Constraint(name="g4", type=ConstraintType.INEQUALITY, value=float(g4)),
+            Constraint(name="g5", type=ConstraintType.INEQUALITY, value=float(g5)),
+            Constraint(name="g6", type=ConstraintType.INEQUALITY, value=float(g6)),
+        ],
+    )
 
 def _tension_compression_spring(x: np.ndarray) -> EvaluationResult:
-    f=(x[2]+2)*x[1]*x[0]**2
+    f=float((x[2]+2)*x[1]*x[0]**2)
 
-    g1=1-(x[1]**3)*x[2]/(71785*x[0]**4)
-    g2=(4*x[1]**2 - x[0]*x[1])/(12566*(x[1]*x[0]**3 -x[0]**4)) + 1/(5108*x[0]**2) -1
-    g3=1-140.45*x[0]/((x[1]**2)*x[2])
-    g4=(x[1]+x[0])/1.5 -1
+    g0=1-(x[1]**3)*x[2]/(71785*x[0]**4)
+    g1=(4*x[1]**2 - x[0]*x[1])/(12566*(x[1]*x[0]**3 -x[0]**4)) + 1/(5108*x[0]**2) -1
+    g2=1-140.45*x[0]/((x[1]**2)*x[2])
+    g3=(x[1]+x[0])/1.5 -1
 
-    # Reported as g0..g3.
-    return _evaluation_result(f, [g1, g2, g3, g4])
+    return EvaluationResult(
+        objectives=[ObjectiveValue(name="f0", value=f)],
+        constraints=[
+            Constraint(name="g0", type=ConstraintType.INEQUALITY, value=float(g0)),
+            Constraint(name="g1", type=ConstraintType.INEQUALITY, value=float(g1)),
+            Constraint(name="g2", type=ConstraintType.INEQUALITY, value=float(g2)),
+            Constraint(name="g3", type=ConstraintType.INEQUALITY, value=float(g3)),
+        ],
+    )
 
 def download_mopta_executable(
         executable_name: str,
@@ -431,7 +448,8 @@ class NoDependencyServiceServicer(DualStackGRCPService):
         """
         value, constraints = self._run_mopta08(x)
         # see https://arxiv.org/pdf/2103.00349.pdf E.7
-        return _evaluation_result(value + 10 * np.sum(np.clip(constraints, a_min=0, a_max=None)))
+        value = float(value + 10 * np.sum(np.clip(constraints, a_min=0, a_max=None)))
+        return EvaluationResult(objectives=[ObjectiveValue(name="f0", value=value)])
 
     def eval_mopta08_constrained(
             self,
@@ -449,7 +467,13 @@ class NoDependencyServiceServicer(DualStackGRCPService):
         :rtype: EvaluationResult
         """
         value, constraints = self._run_mopta08(x)
-        return _evaluation_result(value, constraints)
+        return EvaluationResult(
+            objectives=[ObjectiveValue(name="f0", value=value)],
+            constraints=[
+                Constraint(name=f"g{i}", type=ConstraintType.INEQUALITY, value=float(g))
+                for i, g in enumerate(constraints)
+            ],
+        )
 
     def _run_mopta08(
             self,
