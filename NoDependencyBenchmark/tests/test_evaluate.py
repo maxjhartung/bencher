@@ -9,7 +9,7 @@ import pytest
 
 from nodependencybenchmark.main import (BENCHMARKS, NoDependencyServiceServicer,
                                         _pest_control_score, mopta_executable_basename)
-from bencherscaffold.protoclasses.bencher_pb2 import ConstraintType
+from bencherscaffold.protoclasses.bencher_pb2 import ConstraintType, EvaluationResult
 
 @pytest.fixture
 def servicer():
@@ -40,19 +40,25 @@ class TestPestControl:
         assert servicer.evaluate("pestcontrol", x, seed=1) != \
                servicer.evaluate("pestcontrol", x, seed=2)
 
-    def test_returns_a_finite_scalar(self, servicer):
-        value, _ = servicer.evaluate("pestcontrol", np.ones(25), seed=0)
-        assert isinstance(value, float) and np.isfinite(value)
+    def test_returns_a_single_finite_objective(self, servicer):
+        result = servicer.evaluate("pestcontrol", np.ones(25), seed=0)
+        assert isinstance(result, EvaluationResult)
+        assert [o.name for o in result.objectives] == ["f0"]
+        assert np.isfinite(result.objectives[0].value)
+
+    def test_is_unconstrained(self, servicer):
+        result = servicer.evaluate("pestcontrol", np.ones(25), seed=0)
+        assert len(result.constraints) == 0
 
     @pytest.mark.parametrize("category", [0, 1, 2, 3, 4])
     def test_accepts_every_valid_category(self, servicer, category):
         """Values are used directly as categorical indices, 0 (no control) to 4."""
-        value, _ = servicer.evaluate("pestcontrol", np.full(25, category), seed=3)
-        assert np.isfinite(value)
+        result = servicer.evaluate("pestcontrol", np.full(25, category), seed=3)
+        assert np.isfinite(result.objectives[0].value)
 
     def test_all_zero_means_no_control_is_applied(self):
         """With no pesticide applied, nothing is paid for control."""
-        assert np.isfinite(_pest_control_score(np.zeros(25), seed=1))
+        assert np.isfinite(_pest_control_score(np.zeros(25), seed=1).objectives[0].value)
 
 
 class TestDispatch:
@@ -69,8 +75,38 @@ class TestDispatch:
             with pytest.raises(RuntimeError, match="no executable for architecture"):
                 mopta_executable_basename()
 
+    def test_every_declared_benchmark_is_dispatched(self, servicer):
+        """A name added to BENCHMARKS without a branch must not fall through silently."""
+        for name in BENCHMARKS:
+            if name.startswith("mopta08"):
+                continue  # needs the x86 binary; covered by TestMopta08Constrained and e2e
+            dimensions = BENCHMARKS[name]["dimensions"]
+            result = servicer.evaluate(name, np.zeros(dimensions, dtype=int), seed=0)
+            assert isinstance(result, EvaluationResult)
 
 
+class TestConstraintConvention:
+    """Every constrained benchmark reports inequality constraints g0..g{n-1},
+    feasible iff value <= 0. Clients such as bo_arena match constraints by name,
+    so g1..gn (as these used to be) would be rejected."""
+
+    @pytest.mark.parametrize("name, n_constraints", [
+        ("gramacy", 2),
+        ("pressure-vessel", 4),
+        ("welded-beam", 7),
+        ("tension-compression-spring", 4),
+    ])
+    def test_constraints_are_named_inequalities_from_g0(self, servicer, name, n_constraints):
+        x = np.full(BENCHMARKS[name]["dimensions"], 0.5)
+        result = servicer.evaluate(name, x)
+        assert [o.name for o in result.objectives] == ["f0"]
+        assert [c.name for c in result.constraints] == [f"g{i}" for i in range(n_constraints)]
+        assert all(c.type == ConstraintType.INEQUALITY for c in result.constraints)
+
+    @pytest.mark.parametrize("name", ["ackley", "pestcontrol"])
+    def test_unconstrained_benchmarks_report_no_constraints(self, servicer, name):
+        x = np.ones(BENCHMARKS[name]["dimensions"], dtype=int)
+        assert len(servicer.evaluate(name, x, seed=0).constraints) == 0
 
 
 class TestGramacy:
@@ -80,25 +116,69 @@ class TestGramacy:
         ((1.0, 1.0), 2.0, -1.5, 0.5),    # violates g1 only
     ])
     def test_known_values(self, servicer, x, f, g0, g1):
-        value, constraints = servicer.evaluate('gramacy', np.array(x))
-        assert value == pytest.approx(f)
-        assert [v for _, _, v in constraints] == pytest.approx([g0, g1])
+        result = servicer.evaluate('gramacy', np.array(x))
+        assert result.objectives[0].value == pytest.approx(f)
+        assert [c.value for c in result.constraints] == pytest.approx([g0, g1])
 
     def test_published_optimum_is_feasible_and_active(self, servicer):
         """Gramacy et al. (2016): x* ~ (0.1954, 0.4044), f* ~ 0.5998, g0 active."""
-        value, constraints = servicer.evaluate('gramacy', np.array([0.1954, 0.4044]))
-        assert value == pytest.approx(0.5998, abs=1e-4)
-        g0, g1 = (v for _, _, v in constraints)
+        result = servicer.evaluate('gramacy', np.array([0.1954, 0.4044]))
+        assert result.objectives[0].value == pytest.approx(0.5998, abs=1e-4)
+        g0, g1 = (c.value for c in result.constraints)
         assert abs(g0) < 1e-3 and g1 < 0
 
     def test_constraints_are_named_inequalities(self, servicer):
-        _, constraints = servicer.evaluate('gramacy', np.array([0.5, 0.5]))
-        assert [n for n, _, _ in constraints] == ["g0", "g1"]
-        assert all(t == ConstraintType.INEQUALITY for _, t, _ in constraints)
+        result = servicer.evaluate('gramacy', np.array([0.5, 0.5]))
+        assert [c.name for c in result.constraints] == ["g0", "g1"]
+        assert all(c.type == ConstraintType.INEQUALITY for c in result.constraints)
 
     def test_wrong_dimension_is_rejected(self, servicer):
         with pytest.raises(ValueError, match="does not match expected shape"):
             servicer.evaluate("gramacy", np.ones(3))
+
+
+class TestMopta08Constrained:
+    """The binary is x86-only, so these stub it out and check dispatch and how
+    its output becomes an EvaluationResult. The binary itself is covered by e2e."""
+
+    VALUE = 250.0
+    CONSTRAINTS = np.concatenate([[0.3, -0.2, 0.1], np.full(65, -1.0)])
+
+    @pytest.fixture
+    def stubbed(self, servicer, monkeypatch):
+        import nodependencybenchmark.main as main
+
+        monkeypatch.setattr(main, "mopta_executable_basename", lambda: "stub")
+        monkeypatch.setattr(main, "download_mopta_executable", lambda name: None)
+        monkeypatch.setattr(
+            servicer, "_run_mopta08", lambda x: (self.VALUE, self.CONSTRAINTS)
+        )
+        return servicer
+
+    def test_objective_is_the_raw_value(self, stubbed):
+        result = stubbed.evaluate("mopta08-constrained", np.zeros(124))
+        assert [o.name for o in result.objectives] == ["f0"]
+        assert result.objectives[0].value == pytest.approx(self.VALUE)
+
+    def test_every_constraint_is_reported(self, stubbed):
+        result = stubbed.evaluate("mopta08-constrained", np.zeros(124))
+        assert [c.value for c in result.constraints] == pytest.approx(self.CONSTRAINTS)
+
+    def test_constraints_are_named_inequalities(self, stubbed):
+        result = stubbed.evaluate("mopta08-constrained", np.zeros(124))
+        assert [c.name for c in result.constraints] == [f"g{i}" for i in range(68)]
+        assert all(c.type == ConstraintType.INEQUALITY for c in result.constraints)
+
+    def test_unconstrained_variant_folds_violations_into_the_objective(self, stubbed):
+        """mopta08 keeps its penalty form: value + 10 * sum of positive g."""
+        result = stubbed.evaluate("mopta08", np.zeros(124))
+        assert result.objectives[0].value == pytest.approx(self.VALUE + 10 * 0.4)
+        assert len(result.constraints) == 0
+
+    def test_wrong_dimension_is_rejected(self, servicer):
+        """Checked before the binary is needed, so this runs on any architecture."""
+        with pytest.raises(ValueError, match="does not match expected shape"):
+            servicer.evaluate("mopta08-constrained", np.ones(3))
 
 from bencherscaffold.protoclasses.bencher_pb2 import BenchmarkRequest
 
@@ -144,18 +224,18 @@ class TestPressureVessel:
         n_levels = 99
         idx=np.minimum(np.floor(x[:2]*n_levels), n_levels-1).astype(int)
         x_scaled = lower_bounds + (upper_bounds - lower_bounds) * x
-        
+
         x_scaled[:2] = (idx+1) * 0.0625
 
         lower_bounds = np.array([0.0625, 0.0625, 10, 10])
         upper_bounds = np.array([6.1875, 6.1875, 200, 200])
-        
-        value, constraints = servicer.evaluate('pressure-vessel', x)
 
-        assert value == pytest.approx(6059.946341, abs=1e-2)  # Example expected value
-        assert all(np.isfinite(v) for _, _, v in constraints)
+        result = servicer.evaluate('pressure-vessel', x)
+
+        assert result.objectives[0].value == pytest.approx(6059.946341, abs=1e-2)  # Example expected value
+        assert all(np.isfinite(c.value) for c in result.constraints)
         assert all(x_scaled==test_x)
-        assert [v for _, _, v in constraints] == pytest.approx(c, abs=1e-2)
+        assert [c.value for c in result.constraints] == pytest.approx(c, abs=1e-2)
 
 class TestWeldedBeam:
     def test_known_values(self, servicer):
@@ -165,15 +245,14 @@ class TestWeldedBeam:
         #scale back to [0,1]
         lower_bounds=np.array([0.1,0.1,0.1,0.1])
         upper_bounds=np.array([2.0,10.0,10.0,2.0])
-        x_scaled = (x-lower_bounds)/(upper_bounds - lower_bounds) 
-        value, constraints = servicer.evaluate('welded-beam', x_scaled)
-        assert value == pytest.approx(1.728226, abs=1e-2)  # Example expected value
-        assert all(np.isfinite(v) for _, _, v in constraints)
+        x_scaled = (x-lower_bounds)/(upper_bounds - lower_bounds)
+        result = servicer.evaluate('welded-beam', x_scaled)
+        assert result.objectives[0].value == pytest.approx(1.728226, abs=1e-2)  # Example expected value
+        assert all(np.isfinite(c.value) for c in result.constraints)
         # g1, g2 and g7 are differences of ~1e4-sized quantities (tau, sigma,
         # P_c), so the 6-digit rounding of the published x shifts them by a few
         # 1e-2; the geometric constraints match to ~1e-6.
-        print(constraints)
-        assert [v for _, _, v in constraints] == pytest.approx(c, abs=1e-2)
+        assert [c.value for c in result.constraints] == pytest.approx(c, abs=1e-2)
 
 class TestTensionCompressionSpring:
     def test_known_values(self, servicer):
@@ -183,8 +262,8 @@ class TestTensionCompressionSpring:
         #scale back to [0,1]
         lower_bounds=np.array([0.05,0.25,2.0])
         upper_bounds=np.array([2.0,1.3,15.0])
-        x_scaled = (x-lower_bounds)/(upper_bounds - lower_bounds) 
-        value, constraints = servicer.evaluate('tension-compression-spring', x_scaled)
-        assert value == pytest.approx(0.012681, abs=1e-2)  # Example expected value
-        assert all(np.isfinite(v) for _, _, v in constraints)
-        assert [v for _, _, v in constraints] == pytest.approx(c, abs=1e-2)
+        x_scaled = (x-lower_bounds)/(upper_bounds - lower_bounds)
+        result = servicer.evaluate('tension-compression-spring', x_scaled)
+        assert result.objectives[0].value == pytest.approx(0.012681, abs=1e-2)  # Example expected value
+        assert all(np.isfinite(c.value) for c in result.constraints)
+        assert [c.value for c in result.constraints] == pytest.approx(c, abs=1e-2)

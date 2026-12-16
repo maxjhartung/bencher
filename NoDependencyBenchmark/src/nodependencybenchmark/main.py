@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 from argparse import ArgumentParser
+from collections.abc import Iterable
 from platform import machine
 
 from bencherscaffold.protoclasses.bencher_pb2 import BenchmarkRequest, EvaluationResult, ObjectiveValue, Constraint, ConstraintType
@@ -37,6 +38,22 @@ BENCHMARKS = {
 SUPPORTED_BENCHMARKS = list(BENCHMARKS)
 
 
+def _evaluation_result(f: float, constraints: Iterable[float] = ()) -> EvaluationResult:
+    """Wrap an objective value and inequality constraint values into an EvaluationResult.
+
+    Constraints are feasible iff value <= 0 and are named g0, g1, ... by position,
+    as on every other constrained benchmark in bencher. Unconstrained benchmarks
+    pass none, which leaves the field empty.
+    """
+    return EvaluationResult(
+        objectives=[ObjectiveValue(name="f0", value=float(f))],
+        constraints=[
+            Constraint(name=f"g{i}", type=ConstraintType.INEQUALITY, value=float(g))
+            for i, g in enumerate(constraints)
+        ],
+    )
+
+
 # Source: https://github.com/aryandeshwal/BODi/blob/main/bodi/pestcontrol.py
 
 def _pest_spread(
@@ -55,7 +72,7 @@ def _pest_spread(
 def _pest_control_score(
         x: np.ndarray,
         seed=None
-):
+) -> EvaluationResult:
     U = 0.1
     n_stages = x.size
     n_simulations = 100
@@ -112,23 +129,32 @@ def _pest_control_score(
         above_threshold += np.mean(curr_pest_frac > U)
         curr_pest_frac = next_pest_frac
 
-    return payed_price_sum + above_threshold
+    return _evaluation_result(payed_price_sum + above_threshold)
 
 
-def _ackley_function(x: np.ndarray) -> float:
+def _ackley_function(x: np.ndarray) -> EvaluationResult:
     a=20
     b=0.2
     c=2.0*np.pi
     n= x.size
     term1= -a*np.exp(-b*np.sqrt(1/n *np.sum(x**2)))
     term2= -np.exp(1/n * np.sum(np.cos(c*x)))
-    return float(term1 + term2 + a + np.exp(1))
+    return _evaluation_result(term1 + term2 + a + np.exp(1))
 
-def _gramacy(x: np.ndarray) -> tuple[float, list[tuple[str, int, float]]]:
-    return float(np.sum(x)), [('g0', ConstraintType.INEQUALITY, float(3/2 - x[0]-2*x[1]-1/2 *np.sin(2*np.pi*(x[0]**2 - 2*x[1])))), ('g1', ConstraintType.INEQUALITY, float(x[0]**2 + x[1]**2 - 3/2))]
+def _gramacy(x: np.ndarray) -> EvaluationResult:
+    """Toy problem of Gramacy et al. (2016), https://doi.org/10.48550/arXiv.1403.4890
+
+    min x1 + x2 over [0, 1]^2 subject to g0(x) <= 0 and g1(x) <= 0.
+    """
+    f = np.sum(x)
+
+    g0 = 3/2 - x[0] - 2*x[1] - 1/2*np.sin(2*np.pi*(x[0]**2 - 2*x[1]))
+    g1 = x[0]**2 + x[1]**2 - 3/2
+
+    return _evaluation_result(f, [g0, g1])
 
 
-def _pressure_vessel(x: np.ndarray) -> tuple[float, list[tuple[str, int, float]]]:
+def _pressure_vessel(x: np.ndarray) -> EvaluationResult:
     # Objective function
     f =float(0.6224 * x[0] * x[2] * x[3] + 1.7781 * x[1] * x[2]**2 + 3.1661 * x[0]**2 * x[3] + 19.84 * x[0]**2 * x[2])
 
@@ -138,18 +164,12 @@ def _pressure_vessel(x: np.ndarray) -> tuple[float, list[tuple[str, int, float]]
     g3 = 1296000 - np.pi * x[2]**2 * x[3] - (4/3) * np.pi * x[2]**3
     g4 = x[3] - 240
 
-    constraints = [
-        ('g1', ConstraintType.INEQUALITY, g1),
-        ('g2', ConstraintType.INEQUALITY, g2),
-        ('g3', ConstraintType.INEQUALITY, g3),
-        ('g4', ConstraintType.INEQUALITY, g4)
-    ]
-
-    return f, constraints
+    # Reported as g0..g3.
+    return _evaluation_result(f, [g1, g2, g3, g4])
 
 
 
-def _welded_beam(x: np.ndarray) -> tuple[float, list[tuple[str, int, float]]]:
+def _welded_beam(x: np.ndarray) -> EvaluationResult:
 
     f=float(1.10471 * x[0]**2 * x[1] + 0.04811 * x[2] * x[3] * (14.0 + x[1]))
 
@@ -185,17 +205,10 @@ def _welded_beam(x: np.ndarray) -> tuple[float, list[tuple[str, int, float]]]:
     g6=delta-delta_max
     g7=P-P_c
 
-    constraints= [('g1', ConstraintType.INEQUALITY, g1),
-                  ('g2', ConstraintType.INEQUALITY, g2),
-                  ('g3', ConstraintType.INEQUALITY, g3),
-                  ('g4', ConstraintType.INEQUALITY, g4),
-                  ('g5', ConstraintType.INEQUALITY, g5),
-                  ('g6', ConstraintType.INEQUALITY, g6),
-                  ('g7', ConstraintType.INEQUALITY, g7)]
+    # Reported as g0..g6.
+    return _evaluation_result(f, [g1, g2, g3, g4, g5, g6, g7])
 
-    return f, constraints
-
-def _tension_compression_spring(x: np.ndarray) -> tuple[float, list[tuple[str, int, float]]]:
+def _tension_compression_spring(x: np.ndarray) -> EvaluationResult:
     f=(x[2]+2)*x[1]*x[0]**2
 
     g1=1-(x[1]**3)*x[2]/(71785*x[0]**4)
@@ -203,12 +216,8 @@ def _tension_compression_spring(x: np.ndarray) -> tuple[float, list[tuple[str, i
     g3=1-140.45*x[0]/((x[1]**2)*x[2])
     g4=(x[1]+x[0])/1.5 -1
 
-    constraints= [('g1', ConstraintType.INEQUALITY, g1),
-                      ('g2', ConstraintType.INEQUALITY, g2),
-                      ('g3', ConstraintType.INEQUALITY, g3),
-                      ('g4', ConstraintType.INEQUALITY, g4),
-                      ]
-    return f, constraints
+    # Reported as g0..g3.
+    return _evaluation_result(f, [g1, g2, g3, g4])
 
 def download_mopta_executable(
         executable_name: str,
@@ -319,25 +328,24 @@ class NoDependencyServiceServicer(DualStackGRCPService):
 
         """
         x = np.array([v.value for v in request.point.values])
-        name = request.benchmark.name
         seed = request.random_seed if request.HasField("random_seed") else None
-        value, constraints = self.evaluate(name, x, seed=seed)
-
-        return EvaluationResult(
-            objectives=[ObjectiveValue(name="f0", value=value)],constraints=[Constraint(name=n,type=t,value=v) for n,t,v in constraints]
-        )
+        return self.evaluate(request.benchmark.name, x, seed=seed)
 
     def evaluate(
             self,
             name: str,
             x: np.ndarray,
             seed: int | None = None
-    ) -> float:
+    ) -> EvaluationResult:
         """Evaluate a point in the benchmark's native domain.
 
         Split out of evaluate_point so normalisation and dispatch can be tested
         without standing up a gRPC server. `seed` is accepted for the benchmarks
         that are stochastic; it is threaded from BenchmarkRequest.random_seed.
+
+        Every benchmark builds its own EvaluationResult. Constrained benchmarks
+        fill `constraints`; inequality constraints are feasible iff value <= 0.
+        Unconstrained benchmarks leave the field unset, which protobuf reads as empty.
         """
         if name not in BENCHMARKS:
             raise ValueError(
@@ -346,21 +354,24 @@ class NoDependencyServiceServicer(DualStackGRCPService):
         elif name == "mopta08":
             # mopta is in [0, 1]^n so we don't need to scale
             download_mopta_executable(self._mopta_exectutable_basename)
-            return self.eval_mopta08(x), [] # return empty list for unconstrained problems
+            return self.eval_mopta08(x)
         elif name == "mopta08-constrained":
             # mopta is in [0, 1]^n so we don't need to scale
+            expected_shape = BENCHMARKS["mopta08-constrained"]["dimensions"]
+            if x.shape != (expected_shape,):
+                raise ValueError(f"Input shape {x.shape} does not match expected shape {expected_shape}")
             download_mopta_executable(self._mopta_exectutable_basename)
             return self.eval_mopta08_constrained(x)
-        
+
         elif name == "ackley":
             expected_shape = BENCHMARKS["ackley"]["dimensions"]
             if x.shape != (expected_shape,):
                 raise ValueError(f"Input shape {x.shape} does not match expected shape {expected_shape}")
             v=32.768
             x=2*v*x-v
-            return _ackley_function(x), []
+            return _ackley_function(x)
         elif name == "pestcontrol":
-            return _pest_control_score(x, seed=seed), []
+            return _pest_control_score(x, seed=seed)
         elif name=="gramacy":
             expected_shape = BENCHMARKS["gramacy"]["dimensions"]
             if x.shape != (expected_shape,):
@@ -402,57 +413,49 @@ class NoDependencyServiceServicer(DualStackGRCPService):
 
             return _tension_compression_spring(x_scaled)
 
+        raise NotImplementedError(
+            f"{name!r} is declared in BENCHMARKS but has no dispatch"
+        )
 
-            
     def eval_mopta08(
             self,
             x: np.ndarray
-    ) -> float:
+    ) -> EvaluationResult:
         """
-        Evaluate the function with the given input.
+        Evaluate MOPTA08 with its 68 constraints folded into the objective.
 
         :param x: Input array.
         :type x: np.ndarray
         :return: The evaluated result.
-        :rtype: float
+        :rtype: EvaluationResult
         """
-        x = x.squeeze()
-        assert x.ndim == 1
-        # write input to file in dir
-        with open(os.path.join(self.directory_name, "input.txt"), "w+") as tmp_file:
-            for _x in x:
-                tmp_file.write(f"{_x}\n")
-        # pass directory as working directory to process
-        popen = subprocess.Popen(
-            self._mopta_exectutable,
-            stdout=subprocess.PIPE,
-            cwd=self.directory_name,
-        )
-        popen.wait()
-        # read and parse output file
-        output = (
-            open(os.path.join(self.directory_name, "output.txt"), "r")
-            .read()
-            .split("\n")
-        )
-        output = [x.strip() for x in output]
-        output = np.array([float(x) for x in output if len(x) > 0])
-        value = output[0]
-        constraints = output[1:]
+        value, constraints = self._run_mopta08(x)
         # see https://arxiv.org/pdf/2103.00349.pdf E.7
-        return float(value + 10 * np.sum(np.clip(constraints, a_min=0, a_max=None)))
+        return _evaluation_result(value + 10 * np.sum(np.clip(constraints, a_min=0, a_max=None)))
+
     def eval_mopta08_constrained(
             self,
             x: np.ndarray
-    ) -> tuple[float, list[tuple[str,int,float]]]:
+    ) -> EvaluationResult:
         """
-        Evaluate the function with the given input.
+        Evaluate MOPTA08 with its 68 constraints reported separately.
+
+        The objective carries no penalty; each constraint g0..g67 is feasible
+        iff value <= 0.
 
         :param x: Input array.
         :type x: np.ndarray
-        :return: The evaluated result and the list of constraints.
-        :rtype: tuple[float, list[tuple[str,int,float]]]
+        :return: The evaluated result.
+        :rtype: EvaluationResult
         """
+        value, constraints = self._run_mopta08(x)
+        return _evaluation_result(value, constraints)
+
+    def _run_mopta08(
+            self,
+            x: np.ndarray
+    ) -> tuple[float, np.ndarray]:
+        """Run the MOPTA08 binary and return its objective and constraint values."""
         x = x.squeeze()
         assert x.ndim == 1
         # write input to file in dir
@@ -474,10 +477,7 @@ class NoDependencyServiceServicer(DualStackGRCPService):
         )
         output = [x.strip() for x in output]
         output = np.array([float(x) for x in output if len(x) > 0])
-        value = output[0]
-        constraints = [(f'g{i+1}', ConstraintType.INEQUALITY, float(g)) for i,g in enumerate(output[1:])]
-        # see https://arxiv.org/pdf/2103.00349.pdf E.7
-        return float (value), constraints
+        return float(output[0]), output[1:]
 
 
 def serve():
