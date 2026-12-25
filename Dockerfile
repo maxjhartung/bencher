@@ -32,7 +32,7 @@ ENV LANG=C.UTF-8 \
 ARG PPA_DEPENDENCIES="software-properties-common python3-launchpadlib gnupg"
 ARG RUNTIME_DEPENDENCIES="git curl g++ build-essential libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev \
     curl llvm libncurses5-dev libncursesw5-dev xz-utils tk-dev libffi-dev liblzma-dev python3-openssl \
-    libglew-dev patchelf python3-dev libglfw3 gcc libosmesa6-dev libgl1-mesa-glx sumo sumo-tools swig"
+    libglew-dev patchelf python3-dev libglfw3 gcc libosmesa6-dev libgl1-mesa-glx sumo sumo-tools swig cmake libnetcdf-dev"
 
 RUN apt-get update -y && \
     apt-get install -y --no-install-recommends $PPA_DEPENDENCIES && \
@@ -62,6 +62,7 @@ FROM system AS interpreters
 
 COPY BO4MobBenchmark/.python-version        /opt/bencher/BO4MobBenchmark/.python-version
 COPY BoTorchBenchmarks/.python-version      /opt/bencher/BoTorchBenchmarks/.python-version
+COPY ConstellarationBenchmark/.python-version /opt/bencher/ConstellarationBenchmark/.python-version
 COPY BencherServer/.python-version          /opt/bencher/BencherServer/.python-version
 COPY EboBenchmarks/.python-version          /opt/bencher/EboBenchmarks/.python-version
 COPY IOHBenchmarks/.python-version          /opt/bencher/IOHBenchmarks/.python-version
@@ -102,6 +103,7 @@ FROM interpreters AS dependencies
 
 COPY BO4MobBenchmark/pyproject.toml BO4MobBenchmark/uv.lock              /opt/bencher/BO4MobBenchmark/
 COPY BoTorchBenchmarks/pyproject.toml BoTorchBenchmarks/uv.lock          /opt/bencher/BoTorchBenchmarks/
+COPY ConstellarationBenchmark/pyproject.toml ConstellarationBenchmark/uv.lock /opt/bencher/ConstellarationBenchmark/
 COPY BencherServer/pyproject.toml BencherServer/uv.lock                  /opt/bencher/BencherServer/
 COPY EboBenchmarks/pyproject.toml EboBenchmarks/uv.lock                  /opt/bencher/EboBenchmarks/
 COPY IOHBenchmarks/pyproject.toml IOHBenchmarks/uv.lock                  /opt/bencher/IOHBenchmarks/

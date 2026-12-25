@@ -19,7 +19,7 @@ from conftest import REPO_ROOT, declared_specs, dispatch_names, registry_by_port
 
 # Ports the front door knows how to override via env vars
 # (BencherServer/src/bencherserver/main.py:20-42).
-KNOWN_PORTS = {50053, 50054, 50055, 50056, 50057, 50058, 50059, 50060, 50061}
+KNOWN_PORTS = {50053, 50054, 50055, 50056, 50057, 50058, 50059, 50060, 50061, 50062}
 
 VALID_TYPES = {
     "purely_continuous", "purely_binary", "purely_categorical",
@@ -41,6 +41,7 @@ STATIC_FAMILIES = {
     50057: ("MujocoBenchmarks/src/mujocobenchmarks/main.py", {"BENCHMARKS"}),
     50058: ("SVMBenchmarks/src/svmbenchmarks/main.py", {"BENCHMARKS"}),
     50061: ("BoTorchBenchmarks/src/botorchbenchmarks/main.py", {"BENCHMARKS"}),
+    50062: ("ConstellarationBenchmark/src/constellarationbenchmark/main.py", {"BENCHMARKS"}),
 }
 
 IOH_PORT = 50059

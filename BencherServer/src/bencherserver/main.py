@@ -27,6 +27,7 @@ _BENCHMARK_PORT_ENV_VARS: dict[int, str] = {
     50059: 'BENCHER_IOH_PORT',
     50060: 'BENCHER_BO4MOB_PORT',
     50061: 'BENCHER_BOTORCH_PORT',
+    50062: 'BENCHER_CONSTELLARATION_PORT',
 }
 
 _BENCHMARK_HOST_ENV_VARS: dict[int, str] = {
@@ -39,6 +40,7 @@ _BENCHMARK_HOST_ENV_VARS: dict[int, str] = {
     50059: 'BENCHER_IOH_HOST',
     50060: 'BENCHER_BO4MOB_HOST',
     50061: 'BENCHER_BOTORCH_HOST',
+    50062: 'BENCHER_CONSTELLARATION_HOST',
 }
 
 DEFAULT_REGISTRY_PATH = Path(__file__).parent.parent.parent / 'benchmark-registry.json'

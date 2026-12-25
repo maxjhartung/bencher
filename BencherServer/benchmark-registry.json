@@ -5413,5 +5413,32 @@
         "upper": 0.0
       }
     ]
+  },
+  "constellaration-geometrical": {
+    "port": 50062,
+    "dimensions": 80,
+    "type": "purely_continuous",
+    "objectives": [
+      {
+        "name": "f0"
+      }
+    ],
+    "constraints": [
+      {
+        "name": "aspect_ratio",
+        "type": "inequality",
+        "upper": 0.01
+      },
+      {
+        "name": "average_triangularity",
+        "type": "inequality",
+        "upper": 0.01
+      },
+      {
+        "name": "edge_rotational_transform",
+        "type": "inequality",
+        "upper": 0.01
+      }
+    ]
   }
 }

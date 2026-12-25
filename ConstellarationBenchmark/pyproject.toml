@@ -1,0 +1,30 @@
+[project]
+name = "constellarationbenchmark"
+version = "0.1.0"
+description = "ConStellaration stellarator problems for Bencher"
+readme = "README.md"
+requires-python = "~=3.11.0"
+dependencies = [
+    "bencherscaffold~=0.7.1",
+    # Pinned: the ConStellaration leaderboard scores with exactly this version.
+    "constellaration==0.2.6",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8,<9",
+]
+
+[project.scripts]
+start-benchmark-service = "constellarationbenchmark.main:serve"
+
+[build-system]
+requires = ["uv_build>=0.9.6,<0.10.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.bencher.ci]
+# Needs libnetcdf and compiles booz-xform.
+tier = "container"

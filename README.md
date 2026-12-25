@@ -65,6 +65,7 @@ CLI argument, which takes the highest priority.
 | IOHBenchmarks         | `BENCHER_IOH_PORT`    | 50059        |
 | BO4MobBenchmark       | `BENCHER_BO4MOB_PORT` | 50060        |
 | BoTorchBenchmarks     | `BENCHER_BOTORCH_PORT` | 50061       |
+| ConstellarationBenchmark | `BENCHER_CONSTELLARATION_PORT` | 50062 |
 
 The BencherServer (the main entry point for clients) also honours these variables when
 connecting to the backend benchmark services, so changing a single variable is enough to
@@ -95,6 +96,7 @@ addresses and are used as-is.
 | IOHBenchmarks         | `BENCHER_IOH_HOST`    | `0.0.0.0,[::]`         |
 | BO4MobBenchmark       | `BENCHER_BO4MOB_HOST` | `0.0.0.0,[::]`         |
 | BoTorchBenchmarks     | `BENCHER_BOTORCH_HOST` | `0.0.0.0,[::]`        |
+| ConstellarationBenchmark | `BENCHER_CONSTELLARATION_HOST` | `0.0.0.0,[::]` |
 
 When the coordinating `BencherServer` connects to backend benchmark services, it also
 honours the benchmark `BENCHER_*_HOST` variables. That keeps the target address aligned
@@ -361,6 +363,7 @@ The following benchmarks are available:
 | mopta08-constrained        | 124          | continuous  | [^15]            | &#x2612; | &#x2611;    |
 | gramacy                    | 2            | continuous  | [^16]            | &#x2612; | &#x2611;    |
 | pressure-vessel            | 4            | continuous  | [^17],[^18]      | &#x2612; | &#x2611;    |
+| constellaration-geometrical | 80          | continuous  | [^19]            | &#x2612; | &#x2611;    |
 | maxsat60                   | 60           | binary      | [^6],[^7]        | &#x2612; | &#x2612;    |
 | maxsat125                  | 125          | binary      | [^7]             | &#x2612; | &#x2612;    |
 | robotpushing               | 14           | continuous  | [^3]             | &#x2611; | &#x2612;    |
@@ -518,3 +521,4 @@ scenarios, values should be integers between 1 and 2000.
 [^16]: Gramacy, Robert B., et al. "Modeling an augmented Lagrangian for blackbox constrained optimization." *Technometrics* 58.1 (2016): 1-11. https://doi.org/10.48550/arXiv.1403.4890
 [^17]: Coello Coello, Carlos A., and Efrén Mezura Montes. "Constraint-handling in genetic algorithms through the use of dominance-based tournament selection." *Advanced Engineering Informatics* 16.3 (2002): 193-203.
 [^18]: [`BoTorch`](https://github.com/pytorch/botorch) test functions. For pressure-vessel, Bencher rounds the shell and head thickness (x1, x2) to multiples of 0.0625 in the constraints as well as the objective; BoTorch rounds them in the objective only.
+[^19]: Geometrical problem of the [`ConStellaration`](https://github.com/proximafusion/constellaration) stellarator benchmark, evaluated with low-fidelity VMEC++. The constraint values are normalised violations. See `ConstellarationBenchmark/README.md`.
