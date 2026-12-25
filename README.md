@@ -361,6 +361,7 @@ The following benchmarks are available:
 | mopta08-constrained        | 124          | continuous  | [^15]            | &#x2612; | &#x2611;    |
 | gramacy                    | 2            | continuous  | [^16]            | &#x2612; | &#x2611;    |
 | pressure-vessel            | 4            | continuous  | [^17],[^18]      | &#x2612; | &#x2611;    |
+| speed-reducer              | 7            | continuous  | [^18],[^19]      | &#x2612; | &#x2611;    |
 | maxsat60                   | 60           | binary      | [^6],[^7]        | &#x2612; | &#x2612;    |
 | maxsat125                  | 125          | binary      | [^7]             | &#x2612; | &#x2612;    |
 | robotpushing               | 14           | continuous  | [^3]             | &#x2611; | &#x2612;    |
@@ -518,3 +519,4 @@ scenarios, values should be integers between 1 and 2000.
 [^16]: Gramacy, Robert B., et al. "Modeling an augmented Lagrangian for blackbox constrained optimization." *Technometrics* 58.1 (2016): 1-11. https://doi.org/10.48550/arXiv.1403.4890
 [^17]: Coello Coello, Carlos A., and Efrén Mezura Montes. "Constraint-handling in genetic algorithms through the use of dominance-based tournament selection." *Advanced Engineering Informatics* 16.3 (2002): 193-203.
 [^18]: [`BoTorch`](https://github.com/pytorch/botorch) test functions. For pressure-vessel, Bencher rounds the shell and head thickness (x1, x2) to multiples of 0.0625 in the constraints as well as the objective; BoTorch rounds them in the objective only.
+[^19]: Lemonge, A. C. C., et al. "Constrained optimization problems in mechanical engineering design using a real-coded steady-state genetic algorithm." *Mecánica Computacional* 29 (2010): 9287-9303.

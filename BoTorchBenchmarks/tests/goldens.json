@@ -4,6 +4,18 @@
     "pressure-vessel/g0": -4.421,
     "pressure-vessel/g1": -4.7138,
     "pressure-vessel/g2": 688101.821530375,
-    "pressure-vessel/g3": -65.0
+    "pressure-vessel/g3": -65.0,
+    "speed-reducer": 4150.368715963032,
+    "speed-reducer/g0": -0.31182795698924737,
+    "speed-reducer/g1": -0.5497145891411125,
+    "speed-reducer/g10": -0.04658385093167705,
+    "speed-reducer/g2": -0.593854479711689,
+    "speed-reducer/g3": -0.9214648721666994,
+    "speed-reducer/g4": -50.39734963227124,
+    "speed-reducer/g5": 17.633747176863153,
+    "speed-reducer/g6": -23.125,
+    "speed-reducer/g7": 0.8666666666666663,
+    "speed-reducer/g8": -7.866666666666666,
+    "speed-reducer/g9": -0.10256410256410264
   }
 }

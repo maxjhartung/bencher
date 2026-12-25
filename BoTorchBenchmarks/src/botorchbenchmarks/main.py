@@ -16,7 +16,7 @@ from bencherscaffold.protoclasses.bencher_pb2 import (
     ObjectiveValue,
 )
 from botorch.test_functions.base import ConstrainedBaseTestProblem
-from botorch.test_functions.synthetic import PressureVessel
+from botorch.test_functions.synthetic import PressureVessel, SpeedReducer
 from botorch.test_functions.utils import round_nearest
 
 LISTEN_HOST_ENV_VAR = "BENCHER_BOTORCH_HOST"
@@ -62,6 +62,13 @@ BENCHMARKS = {
         "objectives": [{"name": "f0"}],
         "constraints": _inequality_constraints("g", 4),
         "factory": lambda: _PressureVessel(),
+    },
+    "speed-reducer": {
+        "dimensions": 7,
+        "type": "purely_continuous",
+        "objectives": [{"name": "f0"}],
+        "constraints": _inequality_constraints("g", 11),
+        "factory": lambda: SpeedReducer(),
     },
 }
 

@@ -31,7 +31,7 @@ Current port allocation (from `benchmark-registry.json`):
 | 50058 | `SVMBenchmarks`                   |
 | 50059 | `IOHBenchmarks` (bbob-*, pbo-*, graph-*) |
 | 50060 | `BO4MobBenchmark` (urban mobility)|
-| 50061 | `BoTorchBenchmarks` (pressure-vessel) |
+| 50061 | `BoTorchBenchmarks` (pressure-vessel, speed-reducer) |
 
 **When adding or renaming a benchmark, you must update `BencherServer/benchmark-registry.json` — the front door only advertises what's listed there.** Every entry needs `objectives`, and constrained benchmarks need `constraints` with their bounds; `BencherServer/README.md` describes every field and the rules Tier 0 enforces. `dimensions: any` benchmarks (bbob, pbo) are represented per-instance in the registry by the IOH service itself.
 

@@ -5413,5 +5413,72 @@
         "upper": 0.0
       }
     ]
+  },
+  "speed-reducer": {
+    "port": 50061,
+    "dimensions": 7,
+    "type": "purely_continuous",
+    "objectives": [
+      {
+        "name": "f0"
+      }
+    ],
+    "constraints": [
+      {
+        "name": "g0",
+        "type": "inequality",
+        "upper": 0.0
+      },
+      {
+        "name": "g1",
+        "type": "inequality",
+        "upper": 0.0
+      },
+      {
+        "name": "g2",
+        "type": "inequality",
+        "upper": 0.0
+      },
+      {
+        "name": "g3",
+        "type": "inequality",
+        "upper": 0.0
+      },
+      {
+        "name": "g4",
+        "type": "inequality",
+        "upper": 0.0
+      },
+      {
+        "name": "g5",
+        "type": "inequality",
+        "upper": 0.0
+      },
+      {
+        "name": "g6",
+        "type": "inequality",
+        "upper": 0.0
+      },
+      {
+        "name": "g7",
+        "type": "inequality",
+        "upper": 0.0
+      },
+      {
+        "name": "g8",
+        "type": "inequality",
+        "upper": 0.0
+      },
+      {
+        "name": "g9",
+        "type": "inequality",
+        "upper": 0.0
+      },
+      {
+        "name": "g10",
+        "type": "inequality",
+        "upper": 0.0
+      }
+    ]
   }
 }

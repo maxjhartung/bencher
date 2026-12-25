@@ -208,3 +208,83 @@ class TestPressureVessel:
         expected = PressureVessel().evaluate_true(_botorch_native(x)).item()
         result = servicer.evaluate(self.NAME, _pv_unit(x))
         assert result.objectives[0].value == pytest.approx(expected, rel=1e-12)
+
+
+_SR_LB = np.array([2.6, 0.7, 17.0, 7.3, 7.8, 2.9, 5.0])
+_SR_UB = np.array([3.6, 0.8, 28.0, 8.3, 8.3, 3.9, 5.5])
+
+
+def _sr_unit(x_native):
+    """A point in SpeedReducer's native bounds, as the [0, 1]^7 a client sends."""
+    return (np.asarray(x_native, dtype=float) - _SR_LB) / (_SR_UB - _SR_LB)
+
+
+def _speed_reducer_by_hand(x):
+    x1, x2, x3, x4, x5, x6, x7 = x
+    f = (
+        0.7854 * x1 * x2**2 * (3.3333 * x3**2 + 14.9334 * x3 - 43.0934)
+        - 1.508 * x1 * (x6**2 + x7**2)
+        + 7.4777 * (x6**3 + x7**3)
+        + 0.7854 * (x4 * x6**2 + x5 * x7**2)
+    )
+    g = [
+        27 / (x1 * x2**2 * x3) - 1,
+        397.5 / (x1 * x2**2 * x3**2) - 1,
+        1.93 * x4**3 / (x2 * x3 * x6**4) - 1,
+        1.93 * x5**3 / (x2 * x3 * x7**4) - 1,
+        math.sqrt((745 * x4 / (x2 * x3)) ** 2 + 16.9e6) / (0.1 * x6**3) - 1100,
+        math.sqrt((745 * x5 / (x2 * x3)) ** 2 + 157.5e6) / (0.1 * x7**3) - 850,
+        x2 * x3 - 40,
+        5 - x1 / x2,
+        x1 / x2 - 12,
+        (1.5 * x6 + 1.9) / x4 - 1,
+        (1.1 * x7 + 1.9) / x5 - 1,
+    ]
+    return f, g
+
+
+class TestSpeedReducer:
+    """Lemonge et al. (2010), in botorch's scaling: min weight over
+    (x1, ..., x7) subject to
+
+    g0  = 27 / (x1 x2^2 x3) - 1                                    <= 0
+    g1  = 397.5 / (x1 x2^2 x3^2) - 1                               <= 0
+    g2  = 1.93 x4^3 / (x2 x3 x6^4) - 1                             <= 0
+    g3  = 1.93 x5^3 / (x2 x3 x7^4) - 1                             <= 0
+    g4  = sqrt((745 x4 / (x2 x3))^2 + 16.9e6) / (0.1 x6^3) - 1100  <= 0
+    g5  = sqrt((745 x5 / (x2 x3))^2 + 157.5e6) / (0.1 x7^3) - 850  <= 0
+    g6  = x2 x3 - 40                                               <= 0
+    g7  = 5 - x1 / x2                                              <= 0
+    g8  = x1 / x2 - 12                                             <= 0
+    g9  = (1.5 x6 + 1.9) / x4 - 1                                  <= 0
+    g10 = (1.1 x7 + 1.9) / x5 - 1                                  <= 0
+    """
+
+    NAME = "speed-reducer"
+
+    @pytest.mark.parametrize(
+        "x_native",
+        [
+            _SR_LB,
+            _SR_UB,
+            [3.1, 0.73, 22.37, 7.9, 8.05, 3.4, 5.2],
+        ],
+        ids=["lower-corner", "upper-corner", "interior-non-integer-x3"],
+    )
+    def test_matches_the_formulas(self, servicer, x_native):
+        f, g = _speed_reducer_by_hand(x_native)
+        result = servicer.evaluate(self.NAME, _sr_unit(x_native))
+        assert result.objectives[0].value == pytest.approx(f, rel=1e-12)
+        assert [c.value for c in result.constraints] == pytest.approx(g, rel=1e-9)
+
+    def test_published_optimum(self, servicer):
+        """At x* = (3.5, 0.7, 17, 7.3, 7.8, 3.350215, 5.286683), g4, g5 and g7
+        are active and every other constraint strictly satisfied."""
+        result = servicer.evaluate(
+            self.NAME, _sr_unit([3.5, 0.7, 17.0, 7.3, 7.8, 3.350215, 5.286683])
+        )
+        assert result.objectives[0].value == pytest.approx(2996.3482, abs=1e-3)
+        g = [c.value for c in result.constraints]
+        assert abs(g[4]) < 1e-2 and abs(g[5]) < 1e-2
+        assert abs(g[7]) < 1e-9
+        assert all(v < 0 for i, v in enumerate(g) if i not in (4, 5, 7))
